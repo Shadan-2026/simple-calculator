@@ -24,20 +24,60 @@ function appendValue(val) {
   updateDisplay();
 }
 
+function evaluateExpression(expr) {
+  const tokens = expr.match(/\d*\.?\d+|[+\-*/%]/g);
+  if (!tokens || tokens.join('') !== expr.replace(/\s+/g, '')) {
+    throw new Error('Invalid expression');
+  }
+
+  // Handle leading negative sign
+  if (tokens[0] === '-' && tokens.length >= 2) {
+    tokens.splice(0, 2, String(-parseFloat(tokens[1])));
+  }
+
+  // Pass 1: *, /, %
+  const pass1 = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok === '*' || tok === '/' || tok === '%') {
+      const left = parseFloat(pass1.pop());
+      const right = parseFloat(tokens[++i]);
+      if (Number.isNaN(left) || Number.isNaN(right)) throw new Error('Syntax error');
+      if ((tok === '/' || tok === '%') && right === 0) throw new Error('Division by zero');
+      if (tok === '*') pass1.push(left * right);
+      else if (tok === '/') pass1.push(left / right);
+      else pass1.push(left % right);
+    } else {
+      pass1.push(tok);
+    }
+  }
+
+  // Pass 2: +, -
+  let total = parseFloat(pass1[0]);
+  if (Number.isNaN(total)) throw new Error('Syntax error');
+  for (let i = 1; i < pass1.length; i += 2) {
+    const op = pass1[i];
+    const num = parseFloat(pass1[i + 1]);
+    if (Number.isNaN(num)) throw new Error('Syntax error');
+    total = op === '+' ? total + num : total - num;
+  }
+
+  return total;
+}
+
 function calculate() {
   if (!currentInput) return;
+  const cleaned = currentInput.replace(/[+\-*/%]+$/, '');
+  if (!cleaned) return;
   try {
-    if (!/^[0-9+\-*/%.()\s]+$/.test(currentInput)) {
-      throw new Error('Invalid expression');
-    }
-    const evaluated = Function('"use strict"; return (' + currentInput + ')')();
+    const evaluated = evaluateExpression(cleaned);
     if (!Number.isFinite(evaluated)) {
       resultEl.textContent = 'Error';
       currentInput = '';
       return;
     }
     const formatted = Number(evaluated.toFixed(8)).toString();
-    expressionEl.textContent = currentInput + ' =';
+    expressionEl.textContent = cleaned + ' =';
     resultEl.textContent = formatted;
     currentInput = formatted;
   } catch {
